@@ -1,0 +1,999 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101720">
+  <title>Malaysia Radio</title>
+  <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #101720;
+      color: #f2f6fa;
+      --muted: #acbbc9;
+      --panel: #1a2633;
+      --border: #3a4b5b;
+      --accent: #91ebcc;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1060px; margin: auto; padding: 12px clamp(14px, 4vw, 36px) 32px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    h1 { margin: 8px 0 14px; font-size: clamp(1.4rem, 4vw, 2rem); }
+    h2 { margin: 0; font-size: 1.1rem; }
+    button, input, a.station, a.secondary { font: inherit; }
+    button, a.station, a.secondary { cursor: pointer; }
+    button, input, .station, .secondary {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--panel);
+      color: inherit;
+    }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .player {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      background: #18332f;
+      border: 1px solid #40685e;
+      border-radius: 14px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .player-info { flex: 1 1 150px; min-width: 0; }
+    #status { margin: 3px 0 0; font-size: .9rem; color: #ceeddf; }
+    .controls, .filters { display: flex; gap: 8px; }
+    .control, .filter, .secondary { min-height: 48px; padding: 8px 14px; font-weight: 650; }
+    .control { color: #10251f; background: var(--accent); border-color: var(--accent); }
+    .control:disabled { opacity: .55; cursor: default; }
+    .secondary { display: inline-flex; align-items: center; text-decoration: none; }
+    .filters { flex-wrap: wrap; }
+    .filter[aria-pressed="true"] { color: #10251f; background: var(--accent); border-color: var(--accent); }
+    input { width: 100%; padding: 12px 14px; min-height: 48px; margin: 10px 0; }
+    #station-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 225px), 1fr)); gap: 10px; padding: 0; margin: 0; list-style: none; }
+    .card { display: flex; gap: 6px; min-width: 0; }
+    .station {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 76px;
+      min-width: 0;
+      padding: 10px 12px;
+      text-decoration: none;
+      text-align: left;
+    }
+    .station[aria-pressed="true"] { border-color: var(--accent); background: #19352e; }
+    .station strong { overflow-wrap: anywhere; }
+    .detail { color: var(--muted); font-size: .82rem; margin-top: 3px; }
+    .favorite { min-width: 52px; padding: 0; font-size: 1.5rem; color: var(--accent); }
+    #count { color: var(--muted); margin: 0 0 8px; font-size: .88rem; }
+    [hidden] { display: none !important; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  </style>
+</head>
+<body>
+<main>
+  <header><h1>Malaysia Radio</h1></header>
+  <section class="player" aria-label="Radio player">
+    <div class="player-info">
+      <h2 id="now">Choose a station</h2>
+      <p id="status" role="status">Tap a station to listen.</p>
+    </div>
+    <div class="controls">
+      <a id="station-page" class="secondary" target="_blank" rel="noopener noreferrer" hidden>Station page</a>
+      <button type="button" class="control" id="player-control" disabled>Play</button>
+    </div>
+  </section>
+  <nav class="filters" aria-label="Station filters">
+    <button type="button" class="filter" data-filter="favorites" aria-pressed="true">Favourites</button>
+    <button type="button" class="filter" data-filter="live" aria-pressed="false">In-app streams</button>
+    <button type="button" class="filter" data-filter="all" aria-pressed="false">All stations</button>
+  </nav>
+  <label for="search" class="visually-hidden">Search stations, cities or frequencies</label>
+  <input id="search" type="search" placeholder="Search stations, cities or frequencies" autocomplete="off">
+  <p id="count" aria-live="polite"></p>
+  <ul id="station-list"></ul>
+  <audio id="audio" preload="none"></audio>
+</main>
+<script id="station-data" type="application/json">[
+  {
+    "station": "988 FM",
+    "city": "Petaling Jaya",
+    "frequency": "98.8 FM",
+    "station_url": "https://online-radio.my/12-988-fm.html",
+    "stream": "https://28103.live.streamtheworld.com/988_FMAAC.aac"
+  },
+  {
+    "station": "A.F.O Radio",
+    "city": "Petaling Jaya",
+    "frequency": "",
+    "station_url": "https://online-radio.my/60323-afo-radio.html",
+    "stream": null
+  },
+  {
+    "station": "Ai FM (爱FM)",
+    "city": "Kuala Lumpur",
+    "frequency": "89.3 FM, 106.7 FM",
+    "station_url": "https://online-radio.my/138-ai-fm.html",
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/AI_FMAAC"
+  },
+  {
+    "station": "AI Radio Malaysia",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/107008-ai-radio-malaysia.html",
+    "stream": null
+  },
+  {
+    "station": "Alam MayaFM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/54675-alam-mayafm.html",
+    "stream": null
+  },
+  {
+    "station": "Amboi FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/23-amboi-fm.html",
+    "stream": null
+  },
+  {
+    "station": "ANF Radio",
+    "city": "Shah Alam",
+    "frequency": "",
+    "station_url": "https://online-radio.my/60324-anf-radio.html",
+    "stream": null
+  },
+  {
+    "station": "Asyik FM",
+    "city": "Kuala Lumpur",
+    "frequency": "91.1 FM",
+    "station_url": "https://online-radio.my/534-asyik-fm.html",
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/ASYIK_FMAAC"
+  },
+  {
+    "station": "Bapakku FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/54672-bapakku-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Best FM",
+    "city": "Johor Bahru",
+    "frequency": "104.1 FM",
+    "station_url": "https://online-radio.my/40-best-fm.html",
+    "stream": "https://stream.rcs.revma.com/h34x4kgg9hhvv"
+  },
+  {
+    "station": "BFM 89.9 - The Business Station",
+    "city": "Kuala Lumpur",
+    "frequency": "89.9 FM",
+    "station_url": "https://online-radio.my/45-bfm-radio-the-business-station.html",
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/BFMAAC"
+  },
+  {
+    "station": "BIGCOWFM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/593-bigcowfm-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Bintulu FM",
+    "city": "Bintulu",
+    "frequency": "97.5 FM",
+    "station_url": "https://online-radio.my/573-bintulu-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Cats FM",
+    "city": "Kuching",
+    "frequency": "99.3 FM",
+    "station_url": "https://online-radio.my/51-cats-fm.html",
+    "stream": null
+  },
+  {
+    "station": "CeriaFM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/139-ceriafm.html",
+    "stream": null
+  },
+  {
+    "station": "Ceritera FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/151-ceritera-fm.html",
+    "stream": null
+  },
+  {
+    "station": "CITYPlus FM",
+    "city": "Kuala Lumpur",
+    "frequency": "106.0 FM",
+    "station_url": "https://online-radio.my/60325-cityplus-fm.html",
+    "stream": null
+  },
+  {
+    "station": "CTDK Music",
+    "city": "Kuala Terengganu",
+    "frequency": "",
+    "station_url": "https://online-radio.my/100777-ctdk-music.html",
+    "stream": null
+  },
+  {
+    "station": "Cyber Station",
+    "city": "Kuala Terengganu",
+    "frequency": "",
+    "station_url": "https://online-radio.my/90775-cyber-station.html",
+    "stream": null
+  },
+  {
+    "station": "Delima FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/60326-delima-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Eight无限 (Eight FM)",
+    "city": "Kuala Lumpur",
+    "frequency": "88.1 FM",
+    "station_url": "https://online-radio.my/9-eight-fm.html",
+    "stream": "https://stream.rcs.revma.com/qp0xrd9mtd3vv"
+  },
+  {
+    "station": "ERA Sarawak",
+    "city": "Kuching",
+    "frequency": "96.1 FM",
+    "station_url": "https://online-radio.my/117032-era-sarawak.html",
+    "stream": null
+  },
+  {
+    "station": "Fly FM",
+    "city": "Kuala Lumpur",
+    "frequency": "95.8 FM, DAB+ 11B",
+    "station_url": "https://online-radio.my/11-fly-fm.html",
+    "stream": "https://stream.rcs.revma.com/q17aka9mtd3vv"
+  },
+  {
+    "station": "Fungkur FM",
+    "city": "Shah Alam",
+    "frequency": "",
+    "station_url": "https://online-radio.my/99813-fungkur-fm.html",
+    "stream": null
+  },
+  {
+    "station": "FUNKERFM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/86302-funkerfm.html",
+    "stream": null
+  },
+  {
+    "station": "Gegar Muzik FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/54680-gegar-muzik-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Gemersik FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/54674-gemersik-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Gold FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/60328-gold-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Havoc FM - Terbaik Di Hatiku",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/87747-havoc-fm-terbaik-di-hatiku.html",
+    "stream": null
+  },
+  {
+    "station": "Hot FM",
+    "city": "Kuala Lumpur",
+    "frequency": "97.6 FM, DAB+ 11B",
+    "station_url": "https://online-radio.my/13-hot-fm.html",
+    "stream": "https://stream.rcs.revma.com/drakdf8mtd3vv"
+  },
+  {
+    "station": "IKIMfm",
+    "city": "Kuala Lumpur",
+    "frequency": "91.5 FM",
+    "station_url": "https://online-radio.my/6-ikim.html",
+    "stream": "https://ais-sa8.cdnstream1.com/5035"
+  },
+  {
+    "station": "Impian Fm",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/54679-impian-fm.html",
+    "stream": null
+  },
+  {
+    "station": "IrasFM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/54678-irasfm.html",
+    "stream": null
+  },
+  {
+    "station": "Jazz Lounge",
+    "city": "Petaling Jaya",
+    "frequency": "",
+    "station_url": "https://online-radio.my/33-jazz-lounge.html",
+    "stream": null
+  },
+  {
+    "station": "JEI FM",
+    "city": "Shah Alam",
+    "frequency": "",
+    "station_url": "https://online-radio.my/17-jei-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Johor FM",
+    "city": "Johor Bahru",
+    "frequency": "101.9 FM",
+    "station_url": "https://online-radio.my/556-johor-fm.html",
+    "stream": null
+  },
+  {
+    "station": "KCFM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/26-kcfm.html",
+    "stream": null
+  },
+  {
+    "station": "Kedah FM",
+    "city": "Alor Setar",
+    "frequency": "97.5 FM",
+    "station_url": "https://online-radio.my/79-kedah-fm.html",
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/KEDAH_FMAAC.aac"
+  },
+  {
+    "station": "Kelantan FM",
+    "city": "Kota Bharu",
+    "frequency": "102.9 FM",
+    "station_url": "https://online-radio.my/551-kelantan-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Keningau FM",
+    "city": "Keningau",
+    "frequency": "94.7 FM",
+    "station_url": "https://online-radio.my/578-keningau-fm.html",
+    "stream": null
+  },
+  {
+    "station": "KL FM",
+    "city": "Kuala Lumpur",
+    "frequency": "97.2 FM",
+    "station_url": "https://online-radio.my/550-kl-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Kool FM",
+    "city": "Kuala Lumpur",
+    "frequency": "101.3 FM",
+    "station_url": "https://online-radio.my/47-kool-101.html",
+    "stream": "https://stream.rcs.revma.com/3930238mtd3vv"
+  },
+  {
+    "station": "Kupi-Kupi FM",
+    "city": "Kota Kinabalu",
+    "frequency": "96.3 FM",
+    "station_url": "https://online-radio.my/60329-kupi-kupi-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Labuan FM",
+    "city": "Victoria",
+    "frequency": "103.7 FM / 89.4 FM",
+    "station_url": "https://online-radio.my/577-labuan-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Langkawi FM",
+    "city": "Kuah",
+    "frequency": "104.8 FM",
+    "station_url": "https://online-radio.my/167-langkawi-fm.html",
+    "stream": null
+  },
+  {
+    "station": "LepakFM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/60332-lepakfm.html",
+    "stream": null
+  },
+  {
+    "station": "Limbang FM",
+    "city": "Limbang",
+    "frequency": "104.9 FM",
+    "station_url": "https://online-radio.my/575-limbang-fm.html",
+    "stream": null
+  },
+  {
+    "station": "MACC FM",
+    "city": "Putrajaya",
+    "frequency": "",
+    "station_url": "https://online-radio.my/98515-maccfmmy.html",
+    "stream": null
+  },
+  {
+    "station": "Manis FM",
+    "city": "Kuala Terengganu",
+    "frequency": "102.0 FM",
+    "station_url": "https://online-radio.my/36-manis-fm.html",
+    "stream": "https://stream.rcs.revma.com/nzgauqq1v7zuv"
+  },
+  {
+    "station": "Melaka FM",
+    "city": "Malacca City",
+    "frequency": "102.3 FM",
+    "station_url": "https://online-radio.my/37-melaka-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Minnal FM",
+    "city": "Kuala Lumpur",
+    "frequency": "92.3 FM, DAB+ 11B",
+    "station_url": "https://online-radio.my/536-minnal-fm.html",
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/MINNAL_FMAAC"
+  },
+  {
+    "station": "Miri FM",
+    "city": "Miri",
+    "frequency": "95.7 FM",
+    "station_url": "https://online-radio.my/574-miri-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Mix2MaxFm",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/594-mix2maxfm.html",
+    "stream": null
+  },
+  {
+    "station": "Molek FM",
+    "city": "Kuantan",
+    "frequency": "100.4 FM",
+    "station_url": "https://online-radio.my/199-molek-fm.html",
+    "stream": "https://stream.rcs.revma.com/z56xa78mtd3vv"
+  },
+  {
+    "station": "Mutiara FM",
+    "city": "George Town",
+    "frequency": "95.7 FM",
+    "station_url": "https://online-radio.my/42-mutiara-fm.html",
+    "stream": null
+  },
+  {
+    "station": "MyKampus Radio",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/122-my-kampus-radio.html",
+    "stream": null
+  },
+  {
+    "station": "Nasional FM",
+    "city": "Kuala Lumpur",
+    "frequency": "88.5 FM, DAB+ 11B",
+    "station_url": "https://online-radio.my/516-nasional-fm.html",
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/NASIONAL_FMAAC"
+  },
+  {
+    "station": "Nasyid FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/155-nasyid-fm.html",
+    "stream": null
+  },
+  {
+    "station": "NEGERIfm",
+    "city": "Seremban",
+    "frequency": "92.6 FM",
+    "station_url": "https://online-radio.my/553-negeri-fm.html",
+    "stream": null
+  },
+  {
+    "station": "PAHANGfm",
+    "city": "Kuantan",
+    "frequency": "104.1 FM",
+    "station_url": "https://online-radio.my/39-pahang-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Pakcikku FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/54677-pakcikku-fm.html",
+    "stream": null
+  },
+  {
+    "station": "PERAKfm",
+    "city": "Ipoh",
+    "frequency": "95.6 FM",
+    "station_url": "https://online-radio.my/74-radio-malaysia-perak-fm.html",
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/PERAK_FMAAC.aac"
+  },
+  {
+    "station": "Perlis FM",
+    "city": "Kangar",
+    "frequency": "102.9 FM",
+    "station_url": "https://online-radio.my/22-radio-perlis.html",
+    "stream": null
+  },
+  {
+    "station": "Radio Alam Seni FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/54-radio-alam-seni-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Radio AnNur",
+    "city": "Johor Bahru",
+    "frequency": "",
+    "station_url": "https://online-radio.my/94703-radio-annur.html",
+    "stream": null
+  },
+  {
+    "station": "Radio Klasik",
+    "city": "Kuala Lumpur",
+    "frequency": "87.7 FM, DAB+ 11B",
+    "station_url": "https://online-radio.my/498-radio-klasik.html",
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/RADIO_KLASIKAAC"
+  },
+  {
+    "station": "Radio Klatekita",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/75-radio-klatekita.html",
+    "stream": null
+  },
+  {
+    "station": "Radio Koyan FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/86979-radio-koyan-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Radio KPKT",
+    "city": "Putrajaya",
+    "frequency": "",
+    "station_url": "https://online-radio.my/60331-radio-kpkt.html",
+    "stream": null
+  },
+  {
+    "station": "Radio Maya Online",
+    "city": "Ipoh",
+    "frequency": "",
+    "station_url": "https://online-radio.my/54681-radio-maya-online.html",
+    "stream": null
+  },
+  {
+    "station": "Radio MPSepang",
+    "city": "Cyberjaya",
+    "frequency": "",
+    "station_url": "https://online-radio.my/105862-radio-mpsepang.html",
+    "stream": null
+  },
+  {
+    "station": "Radio Muzik",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/95470-muzik-fm-rtm.html",
+    "stream": null
+  },
+  {
+    "station": "RADIOROSAK",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/141-radiorosak.html",
+    "stream": null
+  },
+  {
+    "station": "Rakita",
+    "city": "Kuala Lumpur",
+    "frequency": "107.9 FM",
+    "station_url": "https://online-radio.my/591-rakita.html",
+    "stream": null
+  },
+  {
+    "station": "REDfm",
+    "city": "Kuching",
+    "frequency": "91.9 FM",
+    "station_url": "https://online-radio.my/164-red-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Rentak Pelangi Muzik FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/60330-rentak-pelangi-muzik-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Sabah FM",
+    "city": "Kota Kinabalu",
+    "frequency": "89.9 FM",
+    "station_url": "https://online-radio.my/56-sabah-fm.html",
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/SABAH_FMAAC.aac"
+  },
+  {
+    "station": "Sabah V FM",
+    "city": "Kota Kinabalu",
+    "frequency": "92.7 FM",
+    "station_url": "https://online-radio.my/10-sabah-v-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Sama Sama Oye!",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/106426-sama-sama-oye.html",
+    "stream": null
+  },
+  {
+    "station": "Sandakan FM",
+    "city": "Sandakan",
+    "frequency": "90.1 FM",
+    "station_url": "https://online-radio.my/579-sandakan-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Sarawak FM",
+    "city": "Kuching",
+    "frequency": "88.9 FM",
+    "station_url": "https://online-radio.my/558-sarawak-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Selangor FM",
+    "city": "Kuala Lumpur",
+    "frequency": "100.9 FM",
+    "station_url": "https://online-radio.my/552-selangor-fm.html",
+    "stream": null
+  },
+  {
+    "station": "SIBUfm",
+    "city": "Sibu",
+    "frequency": "87.6 FM",
+    "station_url": "https://online-radio.my/572-sibu-fm.html",
+    "stream": null
+  },
+  {
+    "station": "SINARKOTAFM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/54159-sinarkotafm.html",
+    "stream": null
+  },
+  {
+    "station": "SORAfm",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/1074-sorafm.html",
+    "stream": null
+  },
+  {
+    "station": "Sri Aman FM",
+    "city": "Sri Aman",
+    "frequency": "89.5 FM",
+    "station_url": "https://online-radio.my/570-sri-aman-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Suara Rakyat FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/24-suara-rakyat-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Suria FM",
+    "city": "Kuala Lumpur",
+    "frequency": "105.3 FM, DAB+ 11B",
+    "station_url": "https://online-radio.my/48-suria-fm.html",
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FMAAC"
+  },
+  {
+    "station": "Syapalikhfm",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/54673-syapalikhfm.html",
+    "stream": null
+  },
+  {
+    "station": "SYOK Classic Rock",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/88198-syok-classic-rock.html",
+    "stream": null
+  },
+  {
+    "station": "TAWAUfm",
+    "city": "Tawau",
+    "frequency": "100.1 FM",
+    "station_url": "https://online-radio.my/580-tawau-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Terengganu FM",
+    "city": "Kuala Terengganu",
+    "frequency": "88.7 FM",
+    "station_url": "https://online-radio.my/15-terengganu-fm.html",
+    "stream": null
+  },
+  {
+    "station": "Travel FM Malaysia",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/106592-travel-fm-malaysia.html",
+    "stream": null
+  },
+  {
+    "station": "TraXX FM",
+    "city": "Kuala Lumpur",
+    "frequency": "90.3 FM, DAB+ 11B",
+    "station_url": "https://online-radio.my/46-traxx-fm.html",
+    "stream": "https://playerservices.streamtheworld.com/api/livestream-redirect/TRAXX_FMAAC"
+  },
+  {
+    "station": "TVKB.FM",
+    "city": "Kuala Lumpur",
+    "frequency": "",
+    "station_url": "https://online-radio.my/105483-tvkbfm.html",
+    "stream": null
+  },
+  {
+    "station": "UFM UiTM Radio",
+    "city": "Shah Alam",
+    "frequency": "93.6 FM",
+    "station_url": "https://online-radio.my/549-ufm-uitm-radio.html",
+    "stream": null
+  },
+  {
+    "station": "WAIfm Bidayuh",
+    "city": "Kuching",
+    "frequency": "106.1 FM",
+    "station_url": "https://online-radio.my/569-wai-fm-bidayuh.html",
+    "stream": null
+  },
+  {
+    "station": "WAIfm Iban",
+    "city": "Kuching",
+    "frequency": "101.3 FM",
+    "station_url": "https://online-radio.my/44-wai-fm-iban.html",
+    "stream": null
+  }
+]</script>
+<script>
+  const stations = JSON.parse(document.getElementById('station-data').textContent);
+  const list = document.getElementById('station-list');
+  const filters = [...document.querySelectorAll('[data-filter]')];
+  const search = document.getElementById('search');
+  const count = document.getElementById('count');
+  const now = document.getElementById('now');
+  const status = document.getElementById('status');
+  const control = document.getElementById('player-control');
+  const stationPage = document.getElementById('station-page');
+  const audio = document.getElementById('audio');
+  let currentStation;
+  let state = 'idle';
+  let attempt = 0;
+  let timer;
+  let filter = 'favorites';
+
+  const storageKey = 'malaysia-radio-favourites-v1';
+  const defaults = ['Suria FM', 'Hot FM', '988 FM', 'Nasional FM'];
+  let favorites = new Set(defaults);
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (Array.isArray(saved)) favorites = new Set(saved);
+  } catch {
+    // Favourites stay available for this session if storage is blocked.
+  }
+
+  function setFilter(value) {
+    filter = value;
+    for (const button of filters) {
+      button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+    }
+    render();
+  }
+
+  function updatePlayer(value, message) {
+    state = value;
+    status.textContent = message;
+    control.disabled = !currentStation;
+    control.textContent = state === 'connecting' || state === 'playing' ? 'Stop' : 'Play';
+  }
+
+  function disconnect() {
+    attempt++;
+    clearTimeout(timer);
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+  }
+
+  function play(station) {
+    disconnect();
+    const thisAttempt = attempt;
+    currentStation = station;
+    now.textContent = station.station;
+    stationPage.href = station.station_url;
+    stationPage.hidden = false;
+    updatePlayer('connecting', 'Connecting…');
+    render();
+
+    function failed() {
+      if (thisAttempt !== attempt) return;
+      disconnect();
+      updatePlayer('failed', 'Stream unavailable. Retry or open the station page.');
+    }
+
+    audio.src = station.stream;
+    timer = setTimeout(failed, 12000);
+    audio.play().then(() => {
+      if (thisAttempt !== attempt) return;
+      clearTimeout(timer);
+      updatePlayer('playing', 'Playing live');
+    }).catch(failed);
+  }
+
+  control.addEventListener('click', () => {
+    if (state === 'connecting' || state === 'playing') {
+      disconnect();
+      updatePlayer('stopped', 'Stopped');
+    } else if (currentStation) {
+      play(currentStation);
+    }
+  });
+
+  audio.addEventListener('error', () => {
+    if (!audio.getAttribute('src') || !audio.error) return;
+    disconnect();
+    updatePlayer('failed', 'Stream unavailable. Retry or open the station page.');
+  });
+
+  audio.addEventListener('waiting', () => {
+    if (state !== 'playing') return;
+    status.textContent = 'Buffering…';
+    const thisAttempt = attempt;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (thisAttempt !== attempt) return;
+      disconnect();
+      updatePlayer('failed', 'Stream interrupted. Retry or open the station page.');
+    }, 12000);
+  });
+
+  audio.addEventListener('playing', () => {
+    if (state !== 'playing') return;
+    clearTimeout(timer);
+    status.textContent = 'Playing live';
+  });
+
+  function openStationPage(event, url) {
+    const telegram = window.Telegram?.WebApp;
+    if (!telegram?.initData || !telegram.openLink) return;
+    event.preventDefault();
+    telegram.openLink(url);
+  }
+
+  function toggleFavorite(name) {
+    if (favorites.has(name)) favorites.delete(name);
+    else favorites.add(name);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify([...favorites]));
+    } catch {
+      // This session still remembers the selection.
+    }
+    render();
+    const button = [...list.querySelectorAll('.favorite')].find(item => item.dataset.name === name);
+    (button ?? filters.find(item => item.dataset.filter === filter)).focus();
+  }
+
+  function render() {
+    const query = search.value.toLocaleLowerCase().trim();
+    const terms = query.split(/\s+/).filter(Boolean);
+    const visible = stations.filter(station => {
+      if (filter === 'favorites' && !favorites.has(station.station)) return false;
+      if (filter === 'live' && !station.stream) return false;
+      const keywords = [station.station, station.city, station.frequency].join(' ').toLocaleLowerCase();
+      return terms.every(term => keywords.includes(term));
+    });
+    if (query) {
+      const nameMatch = station => Number(station.station.toLocaleLowerCase().includes(query));
+      visible.sort((left, right) => nameMatch(right) - nameMatch(left));
+    }
+    count.textContent = visible.length
+      ? `${visible.length} ${visible.length === 1 ? 'station' : 'stations'}`
+      : filter === 'favorites' && !terms.length
+        ? 'Tap a star in All stations to add a favourite.'
+        : 'No stations match this search.';
+
+    list.replaceChildren();
+    for (const station of visible) {
+      const card = document.createElement('li');
+      card.className = 'card';
+      const action = document.createElement(station.stream ? 'button' : 'a');
+      action.className = 'station';
+      if (station.stream) {
+        action.type = 'button';
+        action.setAttribute('aria-pressed', String(station === currentStation));
+        action.addEventListener('click', () => {
+          play(station);
+          control.focus({ preventScroll: true });
+        });
+      } else {
+        action.href = station.station_url;
+        action.target = '_blank';
+        action.rel = 'noopener noreferrer';
+        action.addEventListener('click', event => openStationPage(event, station.station_url));
+      }
+      const name = document.createElement('strong');
+      name.textContent = station.station;
+      const detail = document.createElement('span');
+      detail.className = 'detail';
+      detail.textContent = [station.frequency || station.city, station.stream ? 'Play live' : 'Open station page'].join(' · ');
+      action.append(name, detail);
+
+      const star = document.createElement('button');
+      const starred = favorites.has(station.station);
+      star.type = 'button';
+      star.className = 'favorite';
+      star.dataset.name = station.station;
+      star.textContent = starred ? '★' : '☆';
+      star.setAttribute('aria-pressed', String(starred));
+      star.setAttribute('aria-label', `Favourite ${station.station}`);
+      star.addEventListener('click', () => toggleFavorite(station.station));
+      card.append(action, star);
+      list.append(card);
+    }
+  }
+
+  for (const button of filters) {
+    button.addEventListener('click', () => setFilter(button.dataset.filter));
+  }
+  search.addEventListener('input', () => {
+    if (search.value.trim() && filter === 'favorites') setFilter('all');
+    else render();
+  });
+  stationPage.addEventListener('click', event => openStationPage(event, stationPage.href));
+  addEventListener('DOMContentLoaded', () => {
+    const telegram = window.Telegram?.WebApp;
+    if (telegram?.initData) {
+      telegram.ready();
+      telegram.expand();
+    }
+  });
+  render();
+</script>
+</body>
+</html>
